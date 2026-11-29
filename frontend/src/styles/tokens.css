@@ -1,0 +1,50 @@
+:root,
+[data-theme='dark'] {
+  --bg-canvas: #14161A;
+  --bg-surface: #1B1E24;
+  --bg-elevated: #232730;
+  --bg-hover: #2A2F3A;
+  --bg-active: #2E3440;
+  --ink-primary: #F3EFE6;
+  --ink-secondary: #9CA3AF;
+  --ink-muted: #6B7280;
+  --border-hairline: #2C313C;
+  --accent-signal: #FF5A1F;
+  --accent-signal-hover: #FF713D;
+  --accent-signal-soft: rgba(255, 90, 31, 0.14);
+  --seen-teal: #2DD4BF;
+  --danger: #EF4444;
+  --warning: #F59E0B;
+  --bubble-out-bg: #F3EFE6;
+  --bubble-out-ink: #14161A;
+  --bubble-in-bg: #1B1E24;
+  --bubble-in-border: #323846;
+  --pattern-ink: rgba(243, 239, 230, 0.045);
+
+  --font-display: 'Bricolage Grotesque', Georgia, serif;
+  --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+[data-theme='light'] {
+  --bg-canvas: #F4EFE6;
+  --bg-surface: #FAF7F2;
+  --bg-elevated: #FFFFFF;
+  --bg-hover: #EDE6DA;
+  --bg-active: #E5DDD0;
+  --ink-primary: #18181B;
+  --ink-secondary: #5E5A52;
+  --ink-muted: #8C857B;
+  --border-hairline: #DDD5C7;
+  --accent-signal: #FF5A1F;
+  --accent-signal-hover: #E54912;
+  --accent-signal-soft: rgba(255, 90, 31, 0.12);
+  --seen-teal: #0E9F8E;
+  --danger: #DC2626;
+  --warning: #D97706;
+  --bubble-out-bg: #18181B;
+  --bubble-out-ink: #F4EFE6;
+  --bubble-in-bg: #FAF7F2;
+  --bubble-in-border: #D5CCB9;
+  --pattern-ink: rgba(24, 24, 27, 0.05);
+}
