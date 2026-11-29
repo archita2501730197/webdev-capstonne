@@ -2,6 +2,8 @@
 
 A WhatsApp-style real-time chat web application built on the MERN stack with Socket.IO and WebRTC.
 
+**Live Deployment:** https://webdev-capstonne-3gaj-chi.vercel.app/
+
 ## Architecture
 
 ```mermaid
