@@ -6,6 +6,8 @@ const compression = require('compression');
 const cookieParser = require('cookie-parser');
 const morgan = require('morgan');
 
+const mongoose = require('mongoose');
+const connectDB = require('./config/db');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 const { sanitizeInputs } = require('./middleware/sanitize');
 
@@ -20,6 +22,13 @@ const app = express();
 const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
   .split(',')
   .map((o) => o.trim());
+
+if (process.env.VERCEL_URL) {
+  allowedOrigins.push(`https://${process.env.VERCEL_URL}`);
+}
+if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+  allowedOrigins.push(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+}
 
 app.use(
   helmet({
@@ -46,6 +55,18 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.get('/api/health', (req, res) => {
   res.json({ success: true, status: 'ok', service: 'ChatBuddy API' });
+});
+
+// Ensure MongoDB is connected in serverless environments (e.g. Vercel)
+app.use(async (req, res, next) => {
+  try {
+    if (mongoose.connection.readyState === 0 && process.env.MONGO_URI) {
+      await connectDB(2, 500);
+    }
+    next();
+  } catch (err) {
+    next(err);
+  }
 });
 
 app.use('/api/auth', authRoutes);

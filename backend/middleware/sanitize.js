@@ -29,6 +29,12 @@ const verifyCsrfOrigin = (req, res, next) => {
   const allowed = (process.env.CLIENT_URL || 'http://localhost:5173')
     .split(',')
     .map((o) => o.trim());
+  if (process.env.VERCEL_URL) {
+    allowed.push(`https://${process.env.VERCEL_URL}`);
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    allowed.push(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+  }
   if (!allowed.includes(origin)) {
     return next(new AppError('Origin not allowed for token refresh', 403));
   }
