@@ -167,11 +167,22 @@ export const ChatProvider = ({ children }) => {
     };
 
     pc.onicecandidate = (event) => {
-      if (event.candidate && socketRef.current) {
-        socketRef.current.emit('ice-candidate', {
-          toUserId: peerId,
-          candidate: event.candidate,
-        });
+      if (event.candidate) {
+        if (socketRef.current?.connected) {
+          socketRef.current.emit('ice-candidate', {
+            toUserId: peerId,
+            candidate: event.candidate,
+          });
+        } else {
+          apiFetch('/api/calls/signal', {
+            method: 'POST',
+            body: JSON.stringify({
+              toUserId: peerId,
+              signalType: 'ice',
+              payload: event.candidate,
+            }),
+          }).catch(() => {});
+        }
       }
     };
 
@@ -350,7 +361,48 @@ export const ChatProvider = ({ children }) => {
     socket.on('call-rejected', cleanupCallMedia);
     socket.on('call-ended', cleanupCallMedia);
 
+    // Fallback HTTP call signaling poll for serverless deployments (e.g. Vercel)
+    const callPollTimer = setInterval(async () => {
+      if (socketRef.current?.connected) return;
+      try {
+        const data = await apiFetch('/api/calls/poll');
+        for (const sig of data.signals || []) {
+          if (sig.signalType === 'offer') {
+            dispatch({
+              type: 'SET_CALL_STATE',
+              payload: {
+                status: 'incoming',
+                callType: sig.callType,
+                peer: sig.fromUser,
+                chatId: sig.chatId,
+                offer: sig.payload,
+                muted: false,
+                cameraOff: sig.callType !== 'video',
+              },
+            });
+          } else if (sig.signalType === 'answer' && pcRef.current) {
+            await pcRef.current.setRemoteDescription(
+              new RTCSessionDescription(sig.payload)
+            );
+            dispatch({
+              type: 'PATCH_CALL_STATE',
+              payload: { status: 'connected', connectedAt: Date.now() },
+            });
+          } else if (sig.signalType === 'ice' && pcRef.current && sig.payload) {
+            await pcRef.current
+              .addIceCandidate(new RTCIceCandidate(sig.payload))
+              .catch(() => {});
+          } else if (sig.signalType === 'reject' || sig.signalType === 'end') {
+            cleanupCallMedia();
+          }
+        }
+      } catch {
+        // ignore transient poll errors
+      }
+    }, 1500);
+
     return () => {
+      clearInterval(callPollTimer);
       socket.disconnect();
       socketRef.current = null;
     };
@@ -595,7 +647,7 @@ export const ChatProvider = ({ children }) => {
   // WebRTC Voice & Video Call Controls
   const startCall = useCallback(
     async (peer, callType = 'audio', chatId) => {
-      if (!peer || !socketRef.current) return;
+      if (!peer) return;
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: callType === 'video',
@@ -620,19 +672,32 @@ export const ChatProvider = ({ children }) => {
         },
       });
 
-      socketRef.current.emit('call-user', {
-        toUserId: peer._id,
-        offer,
-        callType,
-        chatId,
-      });
+      if (socketRef.current?.connected) {
+        socketRef.current.emit('call-user', {
+          toUserId: peer._id,
+          offer,
+          callType,
+          chatId,
+        });
+      } else {
+        await apiFetch('/api/calls/signal', {
+          method: 'POST',
+          body: JSON.stringify({
+            toUserId: peer._id,
+            chatId,
+            callType,
+            signalType: 'offer',
+            payload: offer,
+          }),
+        });
+      }
     },
     [createPeerConnection]
   );
 
   const acceptCall = useCallback(async () => {
     const call = state.callState;
-    if (!call || !socketRef.current) return;
+    if (!call) return;
 
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: true,
@@ -647,10 +712,23 @@ export const ChatProvider = ({ children }) => {
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
 
-    socketRef.current.emit('answer-call', {
-      toUserId: call.peer._id,
-      answer,
-    });
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('answer-call', {
+        toUserId: call.peer._id,
+        answer,
+      });
+    } else {
+      await apiFetch('/api/calls/signal', {
+        method: 'POST',
+        body: JSON.stringify({
+          toUserId: call.peer._id,
+          chatId: call.chatId,
+          callType: call.callType,
+          signalType: 'answer',
+          payload: answer,
+        }),
+      });
+    }
 
     dispatch({
       type: 'PATCH_CALL_STATE',
@@ -659,15 +737,31 @@ export const ChatProvider = ({ children }) => {
   }, [state.callState, createPeerConnection]);
 
   const rejectCall = useCallback(() => {
-    if (state.callState?.peer?._id) {
-      socketRef.current?.emit('reject-call', { toUserId: state.callState.peer._id });
+    const peerId = state.callState?.peer?._id;
+    if (peerId) {
+      if (socketRef.current?.connected) {
+        socketRef.current.emit('reject-call', { toUserId: peerId });
+      } else {
+        apiFetch('/api/calls/signal', {
+          method: 'POST',
+          body: JSON.stringify({ toUserId: peerId, signalType: 'reject' }),
+        }).catch(() => {});
+      }
     }
     cleanupCallMedia();
   }, [state.callState, cleanupCallMedia]);
 
   const endCall = useCallback(() => {
-    if (state.callState?.peer?._id) {
-      socketRef.current?.emit('end-call', { toUserId: state.callState.peer._id });
+    const peerId = state.callState?.peer?._id;
+    if (peerId) {
+      if (socketRef.current?.connected) {
+        socketRef.current.emit('end-call', { toUserId: peerId });
+      } else {
+        apiFetch('/api/calls/signal', {
+          method: 'POST',
+          body: JSON.stringify({ toUserId: peerId, signalType: 'end' }),
+        }).catch(() => {});
+      }
     }
     cleanupCallMedia();
   }, [state.callState, cleanupCallMedia]);
