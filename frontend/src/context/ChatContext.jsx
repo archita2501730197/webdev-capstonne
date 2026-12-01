@@ -120,6 +120,7 @@ export const ChatProvider = ({ children }) => {
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
   const remoteStreamRef = useRef(null);
+  const pendingIceRef = useRef([]);
 
   useEffect(() => {
     selectedChatRef.current = state.selectedChat;
@@ -152,6 +153,7 @@ export const ChatProvider = ({ children }) => {
       localStreamRef.current = null;
     }
     remoteStreamRef.current = null;
+    pendingIceRef.current = [];
     dispatch({ type: 'SET_CALL_STATE', payload: null });
   }, []);
 
@@ -341,6 +343,10 @@ export const ChatProvider = ({ children }) => {
     socket.on('call-answered', async ({ answer }) => {
       if (pcRef.current) {
         await pcRef.current.setRemoteDescription(new RTCSessionDescription(answer));
+        for (const c of pendingIceRef.current) {
+          await pcRef.current.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+        }
+        pendingIceRef.current = [];
         dispatch({
           type: 'PATCH_CALL_STATE',
           payload: { status: 'connected', connectedAt: Date.now() },
@@ -349,12 +355,15 @@ export const ChatProvider = ({ children }) => {
     });
 
     socket.on('ice-candidate', async ({ candidate }) => {
-      if (pcRef.current && candidate) {
+      if (!candidate) return;
+      if (pcRef.current && pcRef.current.remoteDescription) {
         try {
           await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
         } catch {
           // ignore stale candidate
         }
+      } else {
+        pendingIceRef.current.push(candidate);
       }
     });
 
@@ -384,14 +393,22 @@ export const ChatProvider = ({ children }) => {
             await pcRef.current.setRemoteDescription(
               new RTCSessionDescription(sig.payload)
             );
+            for (const c of pendingIceRef.current) {
+              await pcRef.current.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+            }
+            pendingIceRef.current = [];
             dispatch({
               type: 'PATCH_CALL_STATE',
               payload: { status: 'connected', connectedAt: Date.now() },
             });
-          } else if (sig.signalType === 'ice' && pcRef.current && sig.payload) {
-            await pcRef.current
-              .addIceCandidate(new RTCIceCandidate(sig.payload))
-              .catch(() => {});
+          } else if (sig.signalType === 'ice' && sig.payload) {
+            if (pcRef.current && pcRef.current.remoteDescription) {
+              await pcRef.current
+                .addIceCandidate(new RTCIceCandidate(sig.payload))
+                .catch(() => {});
+            } else {
+              pendingIceRef.current.push(sig.payload);
+            }
           } else if (sig.signalType === 'reject' || sig.signalType === 'end') {
             cleanupCallMedia();
           }
@@ -709,6 +726,10 @@ export const ChatProvider = ({ children }) => {
     stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
     await pc.setRemoteDescription(new RTCSessionDescription(call.offer));
+    for (const c of pendingIceRef.current) {
+      await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+    }
+    pendingIceRef.current = [];
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
 
