@@ -64,7 +64,13 @@ app.get('/api/health', (req, res) => {
 // Ensure MongoDB is connected in serverless environments (e.g. Vercel)
 app.use(async (req, res, next) => {
   try {
-    if (mongoose.connection.readyState === 0 && process.env.MONGO_URI) {
+    if (!process.env.MONGO_URI) {
+      return res.status(503).json({
+        success: false,
+        message: 'Database not configured: MONGO_URI environment variable is missing on Vercel.',
+      });
+    }
+    if (mongoose.connection.readyState === 0) {
       await connectDB(2, 500);
     }
     next();
